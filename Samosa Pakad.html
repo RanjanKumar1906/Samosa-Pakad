@@ -1,0 +1,394 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>Samosa Pakad</title>
+<meta name="claude:search" content="An arcade catching game set in a night street-food bazaar. Move a steel plate left and right to catch falling samosas and jalebis while dodging hot green chillies. English text, string-light colors, combo scoring, lives and a saved high score. Similar to classic falling-object catcher games.">
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;700;800&family=Rubik:wght@400;500;700&display=swap">
+<style>
+/* Layout: one full-height stage; HUD on top, canvas fills the rest, overlays centered over canvas */
+:root{
+  --night:#1b1030;        /* bazaar night sky */
+  --night-2:#2c1748;
+  --marigold:#ffb627;     /* string lights, accent */
+  --chutney:#3ccf7a;      /* positive */
+  --mirchi:#ff4d3d;       /* danger */
+  --cream:#fff4e0;        /* text */
+  --muted:#c9b7e6;
+  --display:"Baloo 2", "Trebuchet MS", system-ui, sans-serif;
+  --body:"Rubik", system-ui, -apple-system, "Segoe UI", sans-serif;
+  color-scheme:dark;
+}
+html,body{height:100%}
+[hidden]{display:none!important}
+body{background:var(--night);color:var(--cream);font-family:var(--body);overflow:hidden;
+  padding-left:max(16px, env(safe-area-inset-left, 0px));padding-right:max(16px, env(safe-area-inset-right, 0px));box-sizing:border-box}
+.app{height:100%;display:flex;flex-direction:column;gap:10px;padding-block:12px;max-width:560px;margin:0 auto;box-sizing:border-box}
+.hud{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.brand{font-family:var(--display);font-weight:800;font-size:1.5rem;line-height:1;color:var(--marigold);letter-spacing:.01em}
+.brand small{display:block;font-family:var(--body);font-weight:500;font-size:.7rem;color:var(--muted);letter-spacing:.08em;text-transform:uppercase;margin-top:4px}
+.stats{display:flex;gap:16px;align-items:flex-end;font-variant-numeric:tabular-nums}
+.stat{display:flex;flex-direction:column;align-items:flex-end}
+.stat span{font-size:.65rem;letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
+.stat b{font-family:var(--display);font-size:1.4rem;line-height:1.1}
+.lives{color:var(--mirchi);letter-spacing:2px}
+.btn-icon{background:var(--night-2);color:var(--cream);border:1px solid #ffffff22;border-radius:10px;width:38px;height:38px;font-size:1rem;cursor:pointer}
+.btn-icon:focus-visible,.btn:focus-visible{outline:3px solid var(--marigold);outline-offset:2px}
+.stage{position:relative;flex:1;min-height:0;border-radius:18px;overflow:hidden;border:1px solid #ffffff1a}
+canvas{display:block;width:100%;height:100%;touch-action:none}
+.overlay{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;text-align:center;padding:24px;background:rgba(20,10,36,.78);backdrop-filter:blur(3px)}
+.overlay h1,.overlay h2{font-family:var(--display);font-weight:800;margin:0;line-height:1;text-wrap:balance}
+.overlay h1{font-size:clamp(2.4rem,9vw,3.6rem);color:var(--marigold);transform:rotate(-3deg)}
+.overlay h2{font-size:2.2rem;color:var(--marigold)}
+.overlay p{margin:0;max-width:34ch;line-height:1.5;color:var(--cream)}
+.menu{display:grid;grid-template-columns:auto 1fr;gap:8px 12px;text-align:left;align-items:center;font-size:.95rem}
+.menu canvas{width:34px;height:34px}
+.menu em{font-style:normal;color:var(--muted);font-size:.85rem}
+.btn{font-family:var(--display);font-weight:800;font-size:1.3rem;background:var(--marigold);color:#2a1300;border:0;border-radius:14px;padding:12px 34px;cursor:pointer;box-shadow:0 5px 0 #b86f00;transition:transform .08s}
+.btn:active{transform:translateY(3px);box-shadow:0 2px 0 #b86f00}
+.hint{font-size:.8rem;color:var(--muted)}
+.big{font-family:var(--display);font-size:3.2rem;font-weight:800;line-height:1;font-variant-numeric:tabular-nums}
+.newbest{color:var(--chutney);font-weight:700}
+@media (prefers-reduced-motion:reduce){.btn{transition:none}}
+</style>
+
+<div class="app">
+  <div class="hud">
+    <div class="brand">Samosa Pakad<small>Night bazaar</small></div>
+    <div class="stats">
+      <div class="stat"><span>Score</span><b id="score">0</b></div>
+      <div class="stat"><span>Best</span><b id="best">0</b></div>
+      <div class="stat"><span>Lives</span><b id="lives" class="lives">♥♥♥</b></div>
+      <button class="btn-icon" id="sound" aria-label="Sound on/off">🔊</button>
+    </div>
+  </div>
+  <div class="stage" id="stage">
+    <canvas id="c"></canvas>
+
+    <div class="overlay" id="start">
+      <h1>Samosa Pakad!</h1>
+      <p>Grab your plate and run! Catch the hot samosas and jalebis, but stay away from the green chillies.</p>
+      <div class="menu">
+        <canvas data-icon="samosa" width="68" height="68"></canvas><span>Samosa <em>+1 point</em></span>
+        <canvas data-icon="jalebi" width="68" height="68"></canvas><span>Jalebi <em>+5 points, rare</em></span>
+        <canvas data-icon="chai" width="68" height="68"></canvas><span>Cutting chai <em>+1 life</em></span>
+        <canvas data-icon="mirchi" width="68" height="68"></canvas><span>Chilli <em>catch one and lose a life</em></span>
+      </div>
+      <button class="btn" id="play">Start</button>
+      <div class="hint">Use ← → keys, or drag your finger on the screen. Catch in a row to build a combo.</div>
+    </div>
+
+    <div class="overlay" id="paused" hidden>
+      <h2>Paused</h2>
+      <button class="btn" id="resume">Resume</button>
+    </div>
+
+    <div class="overlay" id="over" hidden>
+      <h2>Too spicy!</h2>
+      <div class="big" id="final">0</div>
+      <p id="overmsg"></p>
+      <button class="btn" id="again">Play again</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(() => {
+const cv = document.getElementById('c'), ctx = cv.getContext('2d');
+const stage = document.getElementById('stage');
+const $ = id => document.getElementById(id);
+let W = 0, H = 0, DPR = 1;
+
+function resize(){
+  DPR = Math.min(window.devicePixelRatio || 1, 2);
+  const r = stage.getBoundingClientRect();
+  W = r.width; H = r.height;
+  cv.width = W * DPR; cv.height = H * DPR;
+  ctx.setTransform(DPR,0,0,DPR,0,0);
+  player.y = H - 46;
+  player.x = Math.min(Math.max(player.x || W/2, player.w/2), W - player.w/2);
+  buildSkyline();
+}
+
+/* ---------- storage ---------- */
+let best = 0;
+try { best = +localStorage.getItem('samosa-best') || 0; } catch(e){}
+$('best').textContent = best;
+
+/* ---------- sound ---------- */
+let actx = null, soundOn = true;
+try { soundOn = localStorage.getItem('samosa-sound') !== 'off'; } catch(e){}
+$('sound').textContent = soundOn ? '🔊' : '🔇';
+function tone(freq, dur=.1, type='sine', vol=.15, slide=0){
+  if(!soundOn) return;
+  try{
+    actx = actx || new (window.AudioContext || window.webkitAudioContext)();
+    const o = actx.createOscillator(), g = actx.createGain(), t = actx.currentTime;
+    o.type = type; o.frequency.setValueAtTime(freq, t);
+    if(slide) o.frequency.exponentialRampToValueAtTime(freq*slide, t+dur);
+    g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(.001, t+dur);
+    o.connect(g).connect(actx.destination); o.start(t); o.stop(t+dur);
+  }catch(e){}
+}
+$('sound').onclick = () => {
+  soundOn = !soundOn; $('sound').textContent = soundOn ? '🔊' : '🔇';
+  try { localStorage.setItem('samosa-sound', soundOn ? 'on' : 'off'); } catch(e){}
+};
+
+/* ---------- drawing sprites ---------- */
+function drawSamosa(c, s){
+  c.save(); c.scale(s/40, s/40);
+  c.beginPath(); c.moveTo(0,-18); c.quadraticCurveTo(4,-16,19,14); c.quadraticCurveTo(0,20,-19,14); c.quadraticCurveTo(-4,-16,0,-18); c.closePath();
+  const g = c.createLinearGradient(0,-18,0,16); g.addColorStop(0,'#ffd36b'); g.addColorStop(1,'#d9861e');
+  c.fillStyle = g; c.fill(); c.lineWidth = 2; c.strokeStyle = '#8a4b0c'; c.stroke();
+  c.strokeStyle = '#a85d12'; c.lineWidth = 1.5;
+  c.beginPath(); c.moveTo(0,-14); c.lineTo(0,14); c.stroke();
+  c.fillStyle = '#fff1c4';
+  [[-6,4],[5,-2],[7,8],[-3,10]].forEach(([x,y]) => { c.beginPath(); c.arc(x,y,1.3,0,7); c.fill(); });
+  c.restore();
+}
+function drawJalebi(c, s){
+  c.save(); c.scale(s/40, s/40);
+  c.lineCap = 'round'; c.lineWidth = 5.5;
+  const path = () => { c.beginPath(); for(let a=0;a<Math.PI*5.2;a+=.15){ const r = 2 + a*1.05; const x=Math.cos(a)*r, y=Math.sin(a)*r; a===0?c.moveTo(x,y):c.lineTo(x,y);} };
+  path(); c.strokeStyle = '#b44a00'; c.lineWidth = 7.5; c.stroke();
+  path(); c.strokeStyle = '#ff9a1f'; c.lineWidth = 5; c.stroke();
+  path(); c.strokeStyle = 'rgba(255,240,180,.55)'; c.lineWidth = 1.5; c.stroke();
+  c.restore();
+}
+function drawMirchi(c, s){
+  c.save(); c.scale(s/40, s/40); c.rotate(-.5);
+  c.beginPath(); c.moveTo(-4,-14); c.bezierCurveTo(8,-12,10,4,2,18); c.bezierCurveTo(0,8,-6,-2,-4,-14); c.closePath();
+  const g = c.createLinearGradient(-6,0,8,0); g.addColorStop(0,'#1f9e3d'); g.addColorStop(1,'#5fe36a');
+  c.fillStyle = g; c.fill(); c.lineWidth = 1.5; c.strokeStyle = '#0d5a20'; c.stroke();
+  c.strokeStyle = '#6b4a1c'; c.lineWidth = 3; c.lineCap = 'round';
+  c.beginPath(); c.moveTo(-3,-14); c.quadraticCurveTo(-3,-20,2,-21); c.stroke();
+  c.fillStyle = 'rgba(255,255,255,.5)'; c.beginPath(); c.ellipse(3,-4,1.2,5,-.2,0,7); c.fill();
+  c.restore();
+}
+function drawChai(c, s){
+  c.save(); c.scale(s/40, s/40);
+  c.beginPath(); c.moveTo(-11,-10); c.lineTo(11,-10); c.lineTo(8,14); c.lineTo(-8,14); c.closePath();
+  c.fillStyle = 'rgba(220,235,255,.35)'; c.fill(); c.strokeStyle = '#e8f1ff'; c.lineWidth = 1.5; c.stroke();
+  c.beginPath(); c.moveTo(-10.3,-4); c.lineTo(10.3,-4); c.lineTo(8,14); c.lineTo(-8,14); c.closePath();
+  c.fillStyle = '#c78a4a'; c.fill();
+  c.strokeStyle = 'rgba(255,255,255,.6)'; c.lineWidth = 1.5; c.lineCap='round';
+  [-5,1,7].forEach(x => { c.beginPath(); c.moveTo(x,-14); c.quadraticCurveTo(x+3,-17,x,-20); c.stroke(); });
+  c.restore();
+}
+const SPRITES = { samosa:drawSamosa, jalebi:drawJalebi, mirchi:drawMirchi, chai:drawChai };
+document.querySelectorAll('canvas[data-icon]').forEach(el => {
+  const c = el.getContext('2d'); c.translate(34,34); SPRITES[el.dataset.icon](c, 56);
+});
+
+/* ---------- background: bazaar skyline + string lights ---------- */
+let skyline = [], bulbs = [], stars = [];
+function buildSkyline(){
+  skyline = []; let x = 0;
+  while(x < W){ const w = 40 + Math.random()*70; skyline.push({x, w, h: 50 + Math.random()*90, win: Math.random()}); x += w; }
+  bulbs = []; const n = Math.max(8, Math.round(W/38));
+  for(let i=0;i<=n;i++){ const t=i/n; bulbs.push({x:t*W, y: 22 + Math.sin(t*Math.PI)*26, c:['#ffb627','#ff5d8f','#3ccf7a','#5ec8ff'][i%4], p:Math.random()*6}); }
+  stars = Array.from({length:40}, () => ({x:Math.random()*W, y:Math.random()*H*.5, r:Math.random()*1.2+.3, p:Math.random()*6}));
+}
+function drawBg(t){
+  const g = ctx.createLinearGradient(0,0,0,H); g.addColorStop(0,'#160b29'); g.addColorStop(.7,'#2c1748'); g.addColorStop(1,'#432057');
+  ctx.fillStyle = g; ctx.fillRect(0,0,W,H);
+  stars.forEach(s => { ctx.globalAlpha = .4 + .4*Math.sin(t*.002 + s.p); ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(s.x,s.y,s.r,0,7); ctx.fill(); });
+  ctx.globalAlpha = 1;
+  // moon
+  ctx.fillStyle = '#ffe9b8'; ctx.beginPath(); ctx.arc(W-60,70,18,0,7); ctx.fill();
+  ctx.fillStyle = '#160b29'; ctx.beginPath(); ctx.arc(W-52,64,16,0,7); ctx.fill();
+  // skyline
+  skyline.forEach(b => {
+    ctx.fillStyle = '#20112f'; ctx.fillRect(b.x, H-b.h-30, b.w-2, b.h+30);
+    ctx.fillStyle = 'rgba(255,182,39,.5)';
+    for(let wy=H-b.h-18; wy<H-40; wy+=18) for(let wx=b.x+8; wx<b.x+b.w-12; wx+=14)
+      if(((wx*7+wy*3+b.win*100)|0)%5===0) ctx.fillRect(wx,wy,6,8);
+  });
+  // ground
+  ctx.fillStyle = '#120a1f'; ctx.fillRect(0,H-22,W,22);
+  // string lights
+  ctx.strokeStyle = 'rgba(255,255,255,.25)'; ctx.lineWidth = 1; ctx.beginPath();
+  bulbs.forEach((b,i) => i ? ctx.lineTo(b.x,b.y) : ctx.moveTo(b.x,b.y)); ctx.stroke();
+  bulbs.forEach(b => {
+    const a = .6 + .4*Math.sin(t*.004 + b.p);
+    ctx.globalAlpha = a*.35; ctx.fillStyle = b.c; ctx.beginPath(); ctx.arc(b.x,b.y+4,9,0,7); ctx.fill();
+    ctx.globalAlpha = a; ctx.beginPath(); ctx.arc(b.x,b.y+4,3.5,0,7); ctx.fill();
+  });
+  ctx.globalAlpha = 1;
+}
+
+/* ---------- game state ---------- */
+const player = { x:0, y:0, w:96, target:null, vx:0 };
+let items = [], parts = [], pops = [];
+let score = 0, lives = 3, combo = 0, state = 'menu', elapsed = 0, spawnT = 0, shake = 0, last = 0;
+const keys = {};
+
+function reset(){
+  items = []; parts = []; pops = []; score = 0; lives = 3; combo = 0; elapsed = 0; spawnT = .5;
+  player.x = W/2; player.target = null; updateHud();
+}
+function updateHud(){
+  $('score').textContent = score;
+  $('lives').textContent = lives > 0 ? '♥'.repeat(Math.min(lives,6)) : '–';
+  $('best').textContent = Math.max(best, score);
+}
+function difficulty(){ return Math.min(1, elapsed/90); } // ramps over 90s
+
+function spawn(){
+  const d = difficulty(), r = Math.random();
+  let type = 'samosa';
+  if(r < .22 + d*.2) type = 'mirchi';
+  else if(r < .32 + d*.2) type = 'jalebi';
+  else if(r < .345 + d*.2 && lives < 5) type = 'chai';
+  const size = type === 'jalebi' ? 34 : 40;
+  items.push({ type, x: 24 + Math.random()*(W-48), y: -30, size,
+    vy: (110 + d*230) * (0.85 + Math.random()*.3) * (type==='jalebi'?1.15:1),
+    rot: Math.random()*6, vr: (Math.random()-.5)*3, wob: type==='mirchi' ? Math.random()*6 : 0 });
+}
+
+function burst(x,y,color,n=12){
+  for(let i=0;i<n;i++){ const a=Math.random()*7, s=60+Math.random()*160;
+    parts.push({x,y,vx:Math.cos(a)*s,vy:Math.sin(a)*s-60,life:.6+Math.random()*.4,c:color}); }
+}
+function pop(x,y,text,color){ pops.push({x,y,text,color,life:1}); }
+
+function catchItem(it){
+  if(it.type === 'mirchi'){
+    lives--; combo = 0; shake = .35; burst(it.x,it.y,'#ff4d3d',18); pop(it.x,it.y-10,'Ouch, spicy!','#ff4d3d');
+    tone(180,.35,'sawtooth',.18,.4);
+    if(navigator.vibrate) try{navigator.vibrate(120)}catch(e){}
+    if(lives <= 0) return gameOver();
+  } else if(it.type === 'chai'){
+    lives = Math.min(lives+1, 6); burst(it.x,it.y,'#c78a4a'); pop(it.x,it.y-10,'+1 life','#3ccf7a');
+    tone(520,.12,'triangle',.15,1.5); setTimeout(()=>tone(780,.15,'triangle',.12,1.3),90);
+  } else {
+    combo++;
+    const mult = 1 + Math.floor(combo/10);
+    const base = it.type === 'jalebi' ? 5 : 1;
+    score += base*mult;
+    burst(it.x,it.y, it.type==='jalebi' ? '#ff9a1f' : '#ffd36b', 10);
+    pop(it.x, it.y-10, '+' + base*mult + (mult>1 ? ' x'+mult : ''), it.type==='jalebi' ? '#ff9a1f' : '#fff4e0');
+    tone(it.type==='jalebi' ? 880 : 440 + Math.min(combo,20)*18, .09, 'square', .07);
+    if(combo % 10 === 0){ pop(W/2, H*.35, 'Combo x' + mult + '!', '#ffb627'); tone(660,.2,'triangle',.12,2); }
+  }
+  updateHud();
+}
+
+function gameOver(){
+  state = 'over';
+  const isBest = score > best;
+  if(isBest){ best = score; try{ localStorage.setItem('samosa-best', best); }catch(e){} }
+  $('final').textContent = score;
+  const lines = score < 10 ? 'Still hungry? Give it another go!'
+    : score < 40 ? 'Nice snack break. Move those hands a little faster.'
+    : score < 100 ? 'Wow, you cleared out the whole stall!'
+    : 'Even the sweet-shop owner is scared of you. Legend!';
+  $('overmsg').innerHTML = (isBest ? '<span class="newbest">New best score!</span><br>' : '') + lines;
+  $('over').hidden = false; updateHud();
+  tone(300,.5,'sawtooth',.15,.3);
+}
+
+/* ---------- loop ---------- */
+function update(dt){
+  elapsed += dt;
+  spawnT -= dt;
+  if(spawnT <= 0){ spawn(); spawnT = Math.max(.32, 1.0 - difficulty()*.62) * (0.7 + Math.random()*.6); }
+
+  // movement
+  const speed = 560;
+  if(keys.left) { player.x -= speed*dt; player.target = null; }
+  if(keys.right){ player.x += speed*dt; player.target = null; }
+  if(player.target != null) player.x += (player.target - player.x) * Math.min(1, dt*16);
+  player.x = Math.min(Math.max(player.x, player.w/2), W - player.w/2);
+
+  for(let i=items.length-1;i>=0;i--){
+    const it = items[i];
+    it.y += it.vy*dt; it.rot += it.vr*dt;
+    if(it.type==='mirchi') it.x += Math.sin(elapsed*3 + it.wob)*40*dt;
+    const caught = it.y > player.y - 20 && it.y < player.y + 8 && Math.abs(it.x - player.x) < player.w/2 + it.size*.25;
+    if(caught){ items.splice(i,1); catchItem(it); if(state!=='play') return; continue; }
+    if(it.y > H + 30){
+      items.splice(i,1);
+      if(it.type === 'samosa' || it.type === 'jalebi'){ if(combo >= 5) pop(it.x, H-60, 'Combo lost', '#c9b7e6'); combo = 0; }
+    }
+  }
+  parts.forEach(p => { p.x += p.vx*dt; p.y += p.vy*dt; p.vy += 420*dt; p.life -= dt*1.4; });
+  parts = parts.filter(p => p.life > 0);
+  pops.forEach(p => { p.y -= 40*dt; p.life -= dt*1.1; });
+  pops = pops.filter(p => p.life > 0);
+  shake = Math.max(0, shake - dt);
+}
+
+function drawPlayer(){
+  const {x,y,w} = player;
+  ctx.save(); ctx.translate(x,y);
+  ctx.fillStyle = 'rgba(0,0,0,.35)'; ctx.beginPath(); ctx.ellipse(0,16,w*.45,5,0,0,7); ctx.fill();
+  // steel thali
+  const g = ctx.createLinearGradient(0,-8,0,10); g.addColorStop(0,'#f2f4f8'); g.addColorStop(.5,'#a9b0bd'); g.addColorStop(1,'#6d7482');
+  ctx.fillStyle = g; ctx.beginPath(); ctx.ellipse(0,0,w/2,11,0,0,7); ctx.fill();
+  ctx.fillStyle = '#c9ced8'; ctx.beginPath(); ctx.ellipse(0,-2,w/2-8,6,0,0,7); ctx.fill();
+  ctx.strokeStyle = 'rgba(255,255,255,.8)'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.ellipse(0,-2,w/2-14,3.5,0,Math.PI*1.1,Math.PI*1.6); ctx.stroke();
+  // combo glow
+  if(combo >= 10){ ctx.strokeStyle = `rgba(255,182,39,${.4+.3*Math.sin(elapsed*10)})`; ctx.lineWidth = 3; ctx.beginPath(); ctx.ellipse(0,0,w/2+4,14,0,0,7); ctx.stroke(); }
+  ctx.restore();
+}
+
+function render(t){
+  ctx.save();
+  if(shake > 0) ctx.translate((Math.random()-.5)*shake*30, (Math.random()-.5)*shake*30);
+  drawBg(t);
+  items.forEach(it => { ctx.save(); ctx.translate(it.x,it.y); ctx.rotate(it.type==='chai'?Math.sin(it.rot)*.3:it.rot); SPRITES[it.type](ctx,it.size); ctx.restore(); });
+  drawPlayer();
+  parts.forEach(p => { ctx.globalAlpha = Math.max(0,p.life); ctx.fillStyle = p.c; ctx.fillRect(p.x-2,p.y-2,4,4); });
+  ctx.globalAlpha = 1;
+  ctx.textAlign = 'center'; ctx.font = '800 20px "Baloo 2", sans-serif';
+  pops.forEach(p => { ctx.globalAlpha = Math.max(0,p.life); ctx.fillStyle = p.color; ctx.fillText(p.text,p.x,p.y); });
+  ctx.globalAlpha = 1;
+  if(state==='play' && combo >= 3){
+    ctx.textAlign = 'left'; ctx.font = '700 14px Rubik, sans-serif'; ctx.fillStyle = '#ffb627';
+    ctx.fillText('Combo ' + combo + (combo>=10 ? '  ·  x' + (1+Math.floor(combo/10)) : ''), 14, H-34);
+  }
+  if(shake > 0){ ctx.fillStyle = `rgba(255,77,61,${shake*.5})`; ctx.fillRect(0,0,W,H); }
+  ctx.restore();
+}
+
+function frame(t){
+  const dt = Math.min(.033, (t - (last||t))/1000); last = t;
+  if(state === 'play') update(dt);
+  else { elapsed += dt; } // keep lights twinkling
+  render(t);
+  requestAnimationFrame(frame);
+}
+
+/* ---------- input ---------- */
+function start(){ resize(); reset(); state = 'play'; $('start').hidden = true; $('over').hidden = true; $('paused').hidden = true; tone(523,.1,'triangle',.12); setTimeout(()=>tone(784,.15,'triangle',.12),100); }
+function pause(){ if(state!=='play') return; state='paused'; $('paused').hidden = false; }
+function resume(){ if(state!=='paused') return; state='play'; $('paused').hidden = true; last = 0; }
+$('play').onclick = start; $('again').onclick = start; $('resume').onclick = resume;
+
+addEventListener('keydown', e => {
+  if(e.key==='ArrowLeft'||e.key==='a'||e.key==='A'){ keys.left = true; e.preventDefault(); }
+  if(e.key==='ArrowRight'||e.key==='d'||e.key==='D'){ keys.right = true; e.preventDefault(); }
+  if(e.key==='p'||e.key==='P'||e.key==='Escape'){ state==='play' ? pause() : resume(); }
+  if((e.key===' '||e.key==='Enter') && state!=='play' && state!=='paused' && document.activeElement.tagName!=='BUTTON'){ e.preventDefault(); start(); }
+});
+addEventListener('keyup', e => {
+  if(e.key==='ArrowLeft'||e.key==='a'||e.key==='A') keys.left = false;
+  if(e.key==='ArrowRight'||e.key==='d'||e.key==='D') keys.right = false;
+});
+function pointer(e){ if(state!=='play') return; const r = cv.getBoundingClientRect(); player.target = e.clientX - r.left; }
+cv.addEventListener('pointerdown', e => { pointer(e); try{cv.setPointerCapture(e.pointerId)}catch(_){} });
+cv.addEventListener('pointermove', e => { if(e.pointerType==='mouse' || e.buttons) pointer(e); });
+document.addEventListener('visibilitychange', () => { if(document.hidden) pause(); });
+addEventListener('blur', pause);
+addEventListener('resize', resize);
+
+resize(); buildSkyline();
+// demo items on the menu screen so the first frame looks alive
+items = [{type:'samosa',x:W*.25,y:H*.35,size:40,rot:.3},{type:'jalebi',x:W*.6,y:H*.22,size:34,rot:1},{type:'mirchi',x:W*.78,y:H*.5,size:40,rot:-.4}];
+player.x = W/2;
+requestAnimationFrame(frame);
+})();
+</script>
+
+</body></html>
